@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panel Kafka · G:\Kafka</title>
+<link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo" aria-hidden="true">⫶</span>
+    <div>
+      <h1>Panel Kafka</h1>
+      <p>order · inventory · analytics · Kafka</p>
+    </div>
+  </div>
+  <div class="status" id="status" aria-live="polite"></div>
+  <button class="btn ghost" id="themeBtn" type="button">Tema</button>
+</header>
+
+<div class="layout">
+  <nav class="tabs" aria-label="Secciones">
+    <a href="#resumen" data-tab="resumen">Resumen</a>
+    <a href="#pedidos" data-tab="pedidos">Pedidos y laboratorios</a>
+    <a href="#inventario" data-tab="inventario">Inventario en vivo</a>
+    <a href="#analitica" data-tab="analitica">Analítica (Streams)</a>
+    <a href="#kafka" data-tab="kafka">Kafka: topics y grupos</a>
+    <a href="#mensajes" data-tab="mensajes">Visor de mensajes</a>
+    <a href="#dlt" data-tab="dlt">DLT <span class="count" id="dltCount">0</span></a>
+    <a href="#topologia" data-tab="topologia">Topología</a>
+  </nav>
+
+  <main>
+    <!-- ───────────── RESUMEN ───────────── -->
+    <section class="view" id="view-resumen">
+      <h2>Resumen</h2>
+      <div class="kpis">
+        <div class="kpi"><span class="kpi-label">Mensajes en <code>orders</code></span><span class="kpi-value" id="kpiOrders">–</span></div>
+        <div class="kpi"><span class="kpi-label">Productos en inventario</span><span class="kpi-value" id="kpiProducts">–</span></div>
+        <div class="kpi"><span class="kpi-label">Lag de inventory-service</span><span class="kpi-value" id="kpiLag">–</span></div>
+        <div class="kpi"><span class="kpi-label">Mensajes en la DLT</span><span class="kpi-value" id="kpiDlt">–</span></div>
+      </div>
+      <div class="grid2">
+        <div class="card">
+          <h3>Actividad en vivo</h3>
+          <p class="hint">Cambios de stock (SSE de inventory-service), ventas por minuto y alertas (SSE de analytics-service), y lo que lances desde este panel.</p>
+          <ol class="feed" id="feed"></ol>
+        </div>
+        <div class="card">
+          <h3>Empieza aquí</h3>
+          <ol class="steps">
+            <li>Comprueba arriba que los cuatro indicadores están en verde.</li>
+            <li>En <a href="#pedidos">Pedidos</a>, lanza 500 pedidos con el generador.</li>
+            <li>Mira cómo baja el stock en <a href="#inventario">Inventario</a> y suben las ventas en <a href="#analitica">Analítica</a>.</li>
+            <li>En <a href="#kafka">Kafka</a>, observa los mensajes por partición y el lag de cada grupo.</li>
+            <li>Provoca errores con los botones de laboratorio y míralos en la <a href="#dlt">DLT</a>.</li>
+          </ol>
+          <p class="hint">Cada pestaña indica qué módulo de la guía y qué fichero del proyecto explican lo que ves.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ───────────── PEDIDOS ───────────── -->
+    <section class="view" id="view-pedidos">
+      <h2>Pedidos y laboratorios</h2>
+      <p class="learn">Teoría: guía 08 (8.2 El productor) y 03 (flatMap con concurrencia). Código: <code>order-service › OrderController.java</code>, <code>OrderPublisher.java</code>.</p>
+      <div class="grid2">
+        <form class="card" id="orderForm">
+          <h3>Crear un pedido</h3>
+          <div class="row">
+            <label for="productId">Producto</label>
+            <input id="productId" value="sku-1" required>
+          </div>
+          <div class="row">
+            <label for="quantity">Cantidad</label>
+            <input id="quantity" type="number" value="1">
+          </div>
+          <button class="btn primary" type="submit">Enviar pedido</button>
+          <p class="hint">Cantidad 0 o producto vacío: la API responde 400 y no llega a Kafka. Repite con el mismo producto y verás que siempre cae en la misma partición.</p>
+          <div class="result" id="orderResult"></div>
+        </form>
+
+        <form class="card" id="loadForm">
+          <h3>Generador de carga</h3>
+          <div class="row3">
+            <div><label for="lCount">Pedidos</label><input id="lCount" type="number" value="500" min="1" max="200000"></div>
+            <div><label for="lProducts">Productos</label><input id="lProducts" type="number" value="5" min="1"></div>
+            <div><label for="lConc">Concurrencia</label><input id="lConc" type="number" value="16" min="1" max="512"></div>
+          </div>
+          <button class="btn primary" type="submit" id="loadBtn">Lanzar</button>
+          <p class="hint">Concurrencia = segundo parámetro de <code>flatMap</code>: envíos en vuelo a la vez. Prueba 1 frente a 128. Con 1 producto, todo va a una partición (partición caliente).</p>
+          <div class="result" id="loadResult"></div>
+          <div class="bars" id="loadBars"></div>
+        </form>
+      </div>
+
+      <div class="card">
+        <h3>Laboratorios de errores y entrega</h3>
+        <p class="learn">Teoría: guía 08 (8.4 Semánticas y riesgos de producción). Código: <code>inventory-service › config/KafkaConfig.java</code>, <code>InventoryService.java</code>. Guía práctica: <code>docs/07-errores-y-dlt.md</code>.</p>
+        <div class="labs">
+          <div class="lab">
+            <button class="btn warn" data-lab="poison" type="button">Mensaje venenoso</button>
+            <p>Envía texto que no es JSON. El consumidor no puede deserializarlo: va directo a la DLT, sin reintentos y sin bloquear la partición.</p>
+          </div>
+          <div class="lab">
+            <button class="btn warn" data-lab="invalid" type="button">Error de negocio</button>
+            <p>Pedido con cantidad −5. Se lee bien, pero la regla de negocio lo rechaza: <code>InvalidOrderException</code>, no reintentable, a la DLT.</p>
+          </div>
+          <div class="lab">
+            <button class="btn" data-lab="flaky" type="button">Fallo temporal</button>
+            <p>Falla dos veces y a la tercera funciona. Reintentos con espera de 500 ms y 1 s (backoff exponencial).</p>
+          </div>
+          <div class="lab">
+            <button class="btn" data-lab="duplicate" type="button">Pedido duplicado</button>
+            <p>El mismo pedido (mismo id) dos veces. El consumidor idempotente solo descuenta stock una vez: mira <code>sku-dup</code> en Inventario.</p>
+          </div>
+        </div>
+        <div class="result" id="labResult"></div>
+      </div>
+    </section>
+
+    <!-- ───────────── INVENTARIO ───────────── -->
+    <section class="view" id="view-inventario">
+      <h2>Inventario en vivo <span class="live" id="invLive">conectando…</span></h2>
+      <p class="learn">Teoría: guía 04 (4.3 SSE) y 03 (3.8 Sinks, flujo frío + caliente). Código: <code>inventory-service › InventoryController.java</code> (<code>stream()</code>), <code>InventoryService.java</code>.</p>
+      <div class="card">
+        <div class="toolbar">
+          <input id="invFilter" placeholder="Filtrar producto…" aria-label="Filtrar producto">
+          <span class="hint">Stock inicial 100. En rojo, por debajo de 20 (umbral de las alertas de analytics-service).</span>
+        </div>
+        <div class="tbl"><table>
+          <thead><tr><th>Producto</th><th class="num">Stock</th><th class="wide">Nivel</th><th>Actualizado</th></tr></thead>
+          <tbody id="invBody"><tr><td colspan="4" class="empty">Sin datos todavía. Lanza pedidos desde la pestaña Pedidos.</td></tr></tbody>
+        </table></div>
+      </div>
+    </section>
+
+    <!-- ───────────── ANALÍTICA ───────────── -->
+    <section class="view" id="view-analitica">
+      <h2>Analítica con Kafka Streams</h2>
+      <p class="learn">Teoría: guía 09 (agregados, ventanas, interactive queries). Código: <code>analytics-service › AnalyticsTopology.java</code>, <code>AnalyticsController.java</code>, <code>LiveFeeds.java</code>.</p>
+      <div class="grid2">
+        <div class="card">
+          <h3>Unidades vendidas por producto</h3>
+          <p class="hint">Consulta interactiva al store <code>units-sold-store</code> (una KTable), cada 3 s.</p>
+          <div class="bars" id="rankBars"><p class="empty">Sin datos todavía.</p></div>
+        </div>
+        <div class="card">
+          <h3>Ventas por minuto de un producto</h3>
+          <div class="toolbar">
+            <select id="salesProduct" aria-label="Producto"></select>
+            <select id="salesMinutes" aria-label="Minutos">
+              <option value="15">últimos 15 min</option><option value="60">última hora</option><option value="5">últimos 5 min</option>
+            </select>
+          </div>
+          <p class="hint">Store de ventanas <code>sales-per-minute-store</code>: ventanas tumbling de 1 minuto con 10 s de gracia.</p>
+          <div class="columns" id="salesChart"><p class="empty">Elige un producto con ventas.</p></div>
+        </div>
+      </div>
+      <div class="grid2">
+        <div class="card">
+          <h3>Ventas por minuto en vivo <span class="live" id="salesLive">conectando…</span></h3>
+          <p class="hint">Topic <code>product-sales-1m</code> → <code>@KafkaListener</code> → Sink → SSE. Cada pedido actualiza su ventana.</p>
+          <ol class="feed small" id="salesFeed"></ol>
+        </div>
+        <div class="card">
+          <h3>Alertas de stock bajo <span class="live" id="alertsLive">conectando…</span></h3>
+          <p class="hint">KTable <code>inventory-changes</code> → filtro stock &lt; 20 → topic <code>low-stock-alerts</code>.</p>
+          <ol class="feed small" id="alertsFeed"></ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- ───────────── KAFKA ───────────── -->
+    <section class="view" id="view-kafka">
+      <h2>Kafka: topics y grupos de consumidores</h2>
+      <p class="learn">Teoría: guía 08 (8.1 particiones y offsets, 8.3 grupos y lag). Código: <code>dashboard › KafkaInfoService.java</code> (API Admin con Reactor).</p>
+      <div class="card">
+        <h3>Grupos de consumidores y lag</h3>
+        <p class="hint">Lag = último offset escrito − último offset confirmado (la barra es la parte de la partición pendiente de leer). Experimento: para inventory-service, lanza 3.000 pedidos y verás su lag subir; vuelve a arrancarlo y míralo bajar a 0.</p>
+        <div id="groups"><p class="empty">Cargando…</p></div>
+      </div>
+      <div class="card">
+        <h3>Topics</h3>
+        <p class="hint">Mensajes = suma por partición de (último offset − primer offset disponible). En los compactados baja con el tiempo.</p>
+        <div class="tbl"><table>
+          <thead><tr><th>Topic</th><th class="num">Particiones</th><th class="num">Réplicas</th><th>Limpieza</th><th class="num" title="Suma de (último offset − primer offset) por partición. En topics compactados o con transacciones hay menos mensajes reales que offsets.">Offsets</th><th class="wide">Reparto por partición</th><th></th></tr></thead>
+          <tbody id="topicsBody"><tr><td colspan="7" class="empty">Cargando…</td></tr></tbody>
+        </table></div>
+      </div>
+    </section>
+
+    <!-- ───────────── MENSAJES ───────────── -->
+    <section class="view" id="view-mensajes">
+      <h2>Visor de mensajes</h2>
+      <p class="learn">Lo mismo que <code>kafka-console-consumer.sh</code> con clave, partición, offset y cabeceras (guía 10). Código: <code>KafkaInfoService.lastMessages()</code>: consumidor bloqueante en <code>boundedElastic</code>.</p>
+      <div class="card">
+        <div class="toolbar">
+          <select id="msgTopic" aria-label="Topic"></select>
+          <select id="msgLimit" aria-label="Cuántos">
+            <option>20</option><option>50</option><option>100</option><option>200</option>
+          </select>
+          <button class="btn primary" id="msgLoad" type="button">Leer últimos</button>
+          <label class="check" title="isolation.level=read_committed: oculta los mensajes de transacciones abortadas (docs/04)"><input type="checkbox" id="msgCommitted"> solo confirmados (read_committed)</label>
+          <label class="check"><input type="checkbox" id="msgAuto"> actualizar cada 3 s</label>
+        </div>
+        <div class="tbl"><table>
+          <thead><tr><th class="num">P</th><th class="num">Offset</th><th>Hora</th><th>Clave</th><th>Cabeceras</th><th class="wide">Valor</th></tr></thead>
+          <tbody id="msgBody"><tr><td colspan="6" class="empty">Elige un topic y pulsa «Leer últimos».</td></tr></tbody>
+        </table></div>
+      </div>
+    </section>
+
+    <!-- ───────────── DLT ───────────── -->
+    <section class="view" id="view-dlt">
+      <h2>Dead letter topic (<code>orders.DLT</code>)</h2>
+      <p class="learn">Teoría: guía 08 (riesgos de producción) y glosario «DLT». Código: <code>inventory-service › DeadLetterListener.java</code>. Guía práctica: <code>docs/07-errores-y-dlt.md</code>.</p>
+      <div class="card">
+        <div class="tbl"><table>
+          <thead><tr><th>Recibido</th><th>Causa</th><th class="num">Partición</th><th class="num">Offset</th><th class="wide">Mensaje de error</th><th>Valor original</th></tr></thead>
+          <tbody id="dltBody"><tr><td colspan="6" class="empty">Sin mensajes. Pulsa «Mensaje venenoso» o «Error de negocio» en Pedidos.</td></tr></tbody>
+        </table></div>
+      </div>
+    </section>
+
+    <!-- ───────────── TOPOLOGÍA ───────────── -->
+    <section class="view" id="view-topologia">
+      <h2>Topología de analytics-service</h2>
+      <p class="learn">Teoría: guía 09 (9.1). Es la salida de <code>topology.describe()</code>: sub-topologías, procesadores con los nombres de <code>Named.as</code>, stores y topics.</p>
+      <div class="card">
+        <button class="btn" id="topoLoad" type="button">Actualizar</button>
+        <pre class="topology" id="topology">Cargando…</pre>
+      </div>
+    </section>
+  </main>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

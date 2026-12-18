@@ -1,0 +1,62 @@
+### Peticiones para el cliente HTTP de IntelliJ (abre este fichero y pulsa ▶ junto a cada una).
+### En VS Code funciona con la extensión "REST Client". Equivalentes con curl en curls/comandos.md.
+
+### ───────────── order-service (8091) ─────────────
+
+### Crear un pedido (respuesta: partición y offset donde quedó)
+POST http://localhost:8091/api/orders
+Content-Type: application/json
+
+{"productId": "sku-123", "quantity": 5}
+
+### Pedido inválido: 400 por la validación, no llega a Kafka
+POST http://localhost:8091/api/orders
+Content-Type: application/json
+
+{"productId": "", "quantity": 0}
+
+### Generador de carga: 2.000 pedidos, 10 productos, 32 envíos en vuelo
+POST http://localhost:8091/api/orders/random?count=2000&products=10&concurrency=32
+
+### DLT (1): mensaje que no es JSON → DeserializationException → orders.DLT sin reintentos
+POST http://localhost:8091/api/orders/poison
+
+### DLT (2): cantidad negativa → InvalidOrderException (no reintentable) → orders.DLT
+POST http://localhost:8091/api/orders/invalid
+
+### Reintentos: falla 2 veces en el consumidor y a la tercera funciona (mira los logs de inventory-service)
+POST http://localhost:8091/api/orders/flaky
+
+### Idempotencia: el mismo pedido dos veces; el stock solo baja una vez
+POST http://localhost:8091/api/orders/duplicate
+
+### ───────────── inventory-service (8092) ─────────────
+
+### Inventario actual
+GET http://localhost:8092/api/inventory
+
+### Un producto
+GET http://localhost:8092/api/inventory/sku-dup
+
+### Mensajes que han acabado en la DLT y por qué
+GET http://localhost:8092/api/dlt
+
+### Stream SSE (mejor con curl -N, ver comandos.md)
+GET http://localhost:8092/api/inventory/stream
+
+### ───────────── analytics-service (8093) ─────────────
+
+### Ranking de unidades vendidas (interactive query sobre una KTable)
+GET http://localhost:8093/api/analytics/units-sold
+
+### Unidades de un producto
+GET http://localhost:8093/api/analytics/units-sold/sku-1
+
+### Ventas por minuto de un producto (store de ventanas)
+GET http://localhost:8093/api/analytics/sales/sku-1?minutes=15
+
+### Stock según la KTable construida desde el topic compactado
+GET http://localhost:8093/api/analytics/stock/sku-1
+
+### La topología de Kafka Streams descrita por Kafka Streams
+GET http://localhost:8093/api/analytics/topology

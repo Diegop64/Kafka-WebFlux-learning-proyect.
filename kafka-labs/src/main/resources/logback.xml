@@ -1,0 +1,14 @@
+<configuration>
+    <!-- Los clientes de Kafka escriben mucho en INFO (toda su configuración al arrancar).
+         Lo bajamos a WARN para que se vea bien la salida de los laboratorios. -->
+    <appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>%d{HH:mm:ss.SSS} %-5level [%thread] %logger{20} - %msg%n</pattern>
+        </encoder>
+    </appender>
+    <logger name="org.apache.kafka" level="WARN"/>
+    <logger name="com.example.labs" level="INFO"/>
+    <root level="WARN">
+        <appender-ref ref="STDOUT"/>
+    </root>
+</configuration>
